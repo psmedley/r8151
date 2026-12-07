@@ -1,0 +1,13 @@
+; Example \IBMCOM\PROTOCOL.INI stanza for R8152.OS2 (Realtek 0BDA:8156 USB 2.5G Ethernet).
+; Usually created automatically by MPTS / Network Adapters and Protocol Services using R8152.NIF.
+
+[R8152_NIF]
+   DriverName = R8152$
+; Optional overrides:
+;   NETADDRESS = "02E04C815601"   ; Override hardware MAC address (12 hex digits)
+;   SPEED = 1000                  ; Limit max advertised speed: 10, 100, 1000, or 2500 (default: auto)
+;   EEE = 1                       ; Energy Efficient Ethernet: 1 = on (default), 0 = off
+;   RXAGG = 1                     ; USB RX frame aggregation: 1 = on (default), 0 = off
+
+; Bind TCP/IP to R8152_NIF (under [TCPIP_NIF]):
+;   Bindings = R8152_NIF

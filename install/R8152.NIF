@@ -1,0 +1,10 @@
+[R8152]
+Type = NDIS
+Title = "Realtek RTL8156 USB 2.5G Ethernet (OS/2 native)"
+Version = 0.1
+DriverName = R8152$
+Xports = NETBEUI, LANDD
+
+[File]
+Name = R8152.OS2
+Path = IBMCOM\MACS
