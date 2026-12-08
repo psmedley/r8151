@@ -155,8 +155,9 @@ struct usb16_shared {
 #define USBDMA_TXSLOT_STRIDE 1600U      /* 8-byte tx_desc + 1514-byte frame + pad       */
 #define USBDMA_TOTAL_SIZE    16384UL    /* 0x4000 (4 contiguous 4 KB pages < 64 KB)     */
 
-/* Dedicated contiguous low-memory USB RX DMA block (mapped by g_usb_rx_sel, 16 KB = 4 pages) */
-#define USBDMA_RX_SIZE       16384UL    /* 0x4000 (4 contiguous 4 KB pages, 8-byte aligned) */
+/* Dedicated contiguous low-memory USB RX DMA block (mapped by g_usb_rx_sel, 32 KB preferred, 16 KB fallback) */
+#define USBDMA_RX_SIZE       32768UL    /* 0x8000 (8 contiguous 4 KB pages, 8-byte aligned) */
+#define USBDMA_RX_FALLBACK   16384UL    /* 0x4000 fallback if 32 KB contiguous unavailable  */
 
 /* Dedicated contiguous low-memory USB TX aggregation DMA blocks (2 x 16 KB) */
 #define USBDMA_TXAGG_SIZE    16384UL    /* 0x4000 (matches Linux r8152 agg_buf_sz = 16 KB)  */

@@ -130,6 +130,7 @@ USHORT r8152_dbg_read(ULONG phys, USHORT max_len)
    }
    puts_out(" (phystat=0x"); puthex_out(g_r8152.last_phystatus, 4);
    puts_out(" rx_run="); putdec_out(g_rx_run);
+   puts_out(" rx_buf="); putdec_out(g_usb_rx_size / 1024UL); putc_out('K');
    puts_out(" filter=0x"); puthex_out(ndis_get_filter(), 4);
    puts_out(")\r\n");
 

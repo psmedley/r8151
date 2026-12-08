@@ -911,6 +911,7 @@ typedef struct _txagg {
 } txagg_t;
 static txagg_t        g_txa[USB_TXAGG_SLOTS];
 static UCHAR          g_txq_busy[USB_TXQ_SLOTS];
+static USHORT         g_txq_hint;
 static UCHAR          g_txf_slot[USB_TXQ_SLOTS];
 static USHORT         g_txf_len[USB_TXQ_SLOTS];
 static USHORT         g_txf_head, g_txf_tail;
@@ -936,7 +937,7 @@ int usb_rx_start(usb_dev_t *dev, UCHAR ep)
    if (g_tgl_in[ep & 0x0F])
       rb->flags |= USRB_FLAGS_DET_DTGGLEON;
    rb->buffer1       = dma_rx_fp16();
-   rb->buffer1Length = USB_RXBUF;
+   rb->buffer1Length = (USHORT)g_usb_rx_size;
    rb->serviceTime   = USB_DEFAULT_SRV_INTV;
    g_rx_mps          = ep_mps(dev, ep, 1);
    rb->maxPacketSize = g_rx_mps;
@@ -949,6 +950,11 @@ int usb_rx_start(usb_dev_t *dev, UCHAR ep)
    g_rx_ep  = ep;
    g_rx_run = 1;
    st = usbd_call(USB_IDC_FUNCTION_ACCIO, usb16_fp16(rb));
+   if ((st & STERR) && g_usb_rx_size > USBDMA_RX_FALLBACK) {
+      g_usb_rx_size     = USBDMA_RX_FALLBACK;
+      rb->buffer1Length = (USHORT)g_usb_rx_size;
+      st = usbd_call(USB_IDC_FUNCTION_ACCIO, usb16_fp16(rb));
+   }
    if (st == (USHORT)(STDON | STERR | 0x18) && dev->origBulkAlt != 0xFF) {
       UCHAR alt2 = (UCHAR)(dev->usbdAltIntf ? 0 : dev->origBulkAlt);
       g_rx_lastrc = st;
@@ -1038,13 +1044,18 @@ void usb_tx_reclaim(void)
 
 USHORT usb_tx_alloc(void)
 {
-   USHORT i;
+   USHORT i, start;
 
    if (!g_usb_txq_va)
       return 0xFFFF;
-   for (i = 0; i < USB_TXQ_SLOTS; i++)
-      if (!rt_tas(&g_txq_busy[i]))
-         return i;
+   start = g_txq_hint;
+   for (i = 0; i < USB_TXQ_SLOTS; i++) {
+      USHORT idx = (USHORT)((start + i) & (USB_TXQ_SLOTS - 1));
+      if (!g_txq_busy[idx] && !rt_tas(&g_txq_busy[idx])) {
+         g_txq_hint = (USHORT)((idx + 1) & (USB_TXQ_SLOTS - 1));
+         return idx;
+      }
+   }
    return 0xFFFF;
 }
 
@@ -1227,7 +1238,7 @@ static void async_complete(RT_USBRB *rb)
             g_tgl_bad++;
          g_tgl_in[g_rx_ep & 0x0F] = pred;
       }
-      if (rb->status == 0 && n > 0 && n <= USB_RXBUF) {
+      if (rb->status == 0 && n > 0 && (ULONG)n <= g_usb_rx_size) {
          g_rx_err = 0;
          r8152_rx_feed(dma_rx_va(), n);
       } else if (rb->status != 0) {

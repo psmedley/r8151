@@ -700,6 +700,11 @@ _copy_from_sel16 proc near
         movzx   esi, word ptr [ebp + 16]
         movzx   ecx, word ptr [ebp + 20]
         cld
+        mov     edx, ecx
+        shr     ecx, 2
+        rep     movs dword ptr es:[edi], dword ptr fs:[esi]
+        mov     ecx, edx
+        and     ecx, 3
         rep     movs byte ptr es:[edi], byte ptr fs:[esi]
         pop     fs
         pop     edi

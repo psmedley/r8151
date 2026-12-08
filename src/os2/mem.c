@@ -72,13 +72,16 @@ int mem_init(void)
       return -2;
    g_usb_buf_size = USBDMA_TOTAL_SIZE;
 
-   /* Contiguous fixed LOW kernel memory for async Bulk-IN RX buffer (16 KB, page-aligned) */
-   if (alloc_contig_block(USBDMA_RX_SIZE, g_usb_rx_sel, &g_usb_rx_va, &g_usb_rx_phys) != 0) {
+   /* Contiguous fixed LOW kernel memory for async Bulk-IN RX buffer (32 KB preferred, 16 KB fallback) */
+   if (alloc_contig_block(USBDMA_RX_SIZE, g_usb_rx_sel, &g_usb_rx_va, &g_usb_rx_phys) == 0) {
+      g_usb_rx_size = USBDMA_RX_SIZE;
+   } else if (alloc_contig_block(USBDMA_RX_FALLBACK, g_usb_rx_sel, &g_usb_rx_va, &g_usb_rx_phys) == 0) {
+      g_usb_rx_size = USBDMA_RX_FALLBACK;
+   } else {
       KernVMFree(g_usb_buf_va);
       g_usb_buf_va = NULL;
       return -5;
    }
-   g_usb_rx_size = USBDMA_RX_SIZE;
 
    /* Two contiguous 16 KB Bulk-OUT TX aggregation DMA blocks */
    for (i = 0; i < 2; i++) {

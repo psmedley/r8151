@@ -556,7 +556,7 @@ void r8156_init(r8152_t *tp)
    r8156_mdio_force_mode(tp);
    rtl_tally_reset(tp);
 
-   tp->coalesce = 15000UL;      /* 15 us */
+   tp->coalesce = (tp->udev && tp->udev->usbSpeed >= R8152_USB_SPEED_SUPER) ? 85000UL : 15000UL;
 }
 
 /* ---- RTL8156 / RTL8156A (VER_10 / VER_11) PHY configuration ------------------------- */

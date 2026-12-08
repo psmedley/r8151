@@ -90,7 +90,7 @@ static int bringup_locked(void)
    rt_setmem(tp, 0, (USHORT)sizeof(*tp));
    tp->udev      = &g_usbdev;
    tp->ocp_base  = 0xFFFFU;
-   tp->rx_buf_sz = USB_RXBUF;
+   tp->rx_buf_sz = g_usb_rx_size ? g_usb_rx_size : USB_RXBUF;
 
    g_bringup_step = 1;
    usb_probe_vendor_config(&g_usbdev);
