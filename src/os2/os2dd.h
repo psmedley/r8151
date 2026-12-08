@@ -185,6 +185,9 @@ extern USHORT         g_usb_rx_sel;
 extern UCHAR         *g_usb_rx_va;
 extern ULONG          g_usb_rx_phys;
 extern ULONG          g_usb_rx_size;
+extern USHORT         g_usb_txa_sel[2];
+extern UCHAR         *g_usb_txa_va[2];
+extern UCHAR         *g_usb_txq_va;
 
 int    mem_init(void);
 void  *phys_ioremap(ULONG phys, ULONG size);

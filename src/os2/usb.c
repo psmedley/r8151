@@ -56,14 +56,14 @@ static FARPTR16 usb16_fp16(const void *p)
 }
 
 /* DMA buffer accessors inside the contiguous low-memory KernVMAlloc blocks */
-static RT_SETUP *dma_setup_va(void)    { return (RT_SETUP *)(g_usb_buf_va + USBDMA_OFF_SETUP); }
-static FARPTR16  dma_setup_fp16(void)  { return MAKE_FP16(g_usb_buf_sel, USBDMA_OFF_SETUP); }
-static UCHAR    *dma_data_va(void)     { return g_usb_buf_va + USBDMA_OFF_DATABUF; }
-static FARPTR16  dma_data_fp16(void)   { return MAKE_FP16(g_usb_buf_sel, USBDMA_OFF_DATABUF); }
-static UCHAR    *dma_rx_va(void)       { return g_usb_rx_va; }
-static FARPTR16  dma_rx_fp16(void)     { return MAKE_FP16(g_usb_rx_sel, 0); }
-static UCHAR    *dma_tx_va(USHORT s)   { return g_usb_buf_va + USBDMA_OFF_TXBASE + (ULONG)s * USBDMA_TXSLOT_STRIDE; }
-static FARPTR16  dma_tx_fp16(USHORT s) { return MAKE_FP16(g_usb_buf_sel, (USHORT)(USBDMA_OFF_TXBASE + s * USBDMA_TXSLOT_STRIDE)); }
+static RT_SETUP *dma_setup_va(void)     { return (RT_SETUP *)(g_usb_buf_va + USBDMA_OFF_SETUP); }
+static FARPTR16  dma_setup_fp16(void)   { return MAKE_FP16(g_usb_buf_sel, USBDMA_OFF_SETUP); }
+static UCHAR    *dma_data_va(void)      { return g_usb_buf_va + USBDMA_OFF_DATABUF; }
+static FARPTR16  dma_data_fp16(void)    { return MAKE_FP16(g_usb_buf_sel, USBDMA_OFF_DATABUF); }
+static UCHAR    *dma_rx_va(void)        { return g_usb_rx_va; }
+static FARPTR16  dma_rx_fp16(void)      { return MAKE_FP16(g_usb_rx_sel, 0); }
+static UCHAR    *dma_txa_va(USHORT u)   { return g_usb_txa_va[u]; }
+static FARPTR16  dma_txa_fp16(USHORT u) { return MAKE_FP16(g_usb_txa_sel[u], 0); }
 
 /* Event ids for KernBlock/KernWakeup */
 #define EVT_XFER    0x52383101UL
@@ -903,15 +903,21 @@ USHORT usb_ep_info(USHORT what)
    return 0xFFFF;
 }
 
-typedef struct _txslot {
-   UCHAR busy;
-   UCHAR ep;
-   UCHAR tgl0;
-} txslot_t;
-static txslot_t g_txs[USB_TXSLOTS];
-static ULONG    g_tx_t0[USB_TXSLOTS];
+typedef struct _txagg {
+   volatile UCHAR busy;
+   UCHAR          ep;
+   UCHAR          tgl0;
+   ULONG          t0;
+} txagg_t;
+static txagg_t        g_txa[USB_TXAGG_SLOTS];
+static UCHAR          g_txq_busy[USB_TXQ_SLOTS];
+static UCHAR          g_txf_slot[USB_TXQ_SLOTS];
+static USHORT         g_txf_len[USB_TXQ_SLOTS];
+static USHORT         g_txf_head, g_txf_tail;
+static UCHAR          g_txf_ep;
+static volatile UCHAR g_tx_kick_pend;
 #define TX_STUCK_MS 2000UL
-USHORT          g_tx_busy, g_tx_err;
+USHORT                g_tx_busy, g_tx_err;
 
 int usb_rx_start(usb_dev_t *dev, UCHAR ep)
 {
@@ -977,15 +983,20 @@ void usb_rx_cancel(usb_dev_t *dev)
    usbd_call(USB_IDC_FUNCTION_CANCEL, usb16_fp16(&g_usb16->cancel_rx));
 }
 
+USHORT usb_tx_qdepth(void)
+{
+   return (USHORT)(g_txf_head - g_txf_tail);
+}
+
 int usb_tx_stuck(void)
 {
    ULONG  now = dd_ms();
-   USHORT i;
+   USHORT u;
 
    if (now == 0)
       return 0;
-   for (i = 0; i < USB_TXSLOTS; i++)
-      if (g_txs[i].busy && g_tx_t0[i] != 0 && (long)(now - g_tx_t0[i]) > (long)TX_STUCK_MS)
+   for (u = 0; u < USB_TXAGG_SLOTS; u++)
+      if (g_txa[u].busy && g_txa[u].t0 != 0 && (long)(now - g_txa[u].t0) > (long)TX_STUCK_MS)
          return 1;
    return 0;
 }
@@ -993,7 +1004,7 @@ int usb_tx_stuck(void)
 void usb_tx_reclaim(void)
 {
    ULONG  now = dd_ms(), oldest;
-   USHORT i, j, fl;
+   USHORT u, j, fl;
    UCHAR  ep, tg;
 
    if (now == 0 || !g_usbdev.attached || !usb_tx_stuck())
@@ -1001,20 +1012,20 @@ void usb_tx_reclaim(void)
    fl = usb_txq_lock();
    if (fl == 0xFFFF)
       return;
-   for (i = 0; i < USB_TXSLOTS; i++) {
-      if (!g_txs[i].busy || g_tx_t0[i] == 0 || (long)(now - g_tx_t0[i]) <= (long)TX_STUCK_MS)
+   for (u = 0; u < USB_TXAGG_SLOTS; u++) {
+      if (!g_txa[u].busy || g_txa[u].t0 == 0 || (long)(now - g_txa[u].t0) <= (long)TX_STUCK_MS)
          continue;
-      ep = g_txs[i].ep;
-      tg = g_txs[i].tgl0;
-      oldest = g_tx_t0[i];
-      for (j = 0; j < USB_TXSLOTS; j++)
-         if (g_txs[j].busy && g_tx_t0[j] != 0 && g_txs[j].ep == ep && (long)(g_tx_t0[j] - oldest) < 0L) {
-            oldest = g_tx_t0[j];
-            tg = g_txs[j].tgl0;
+      ep = g_txa[u].ep;
+      tg = g_txa[u].tgl0;
+      oldest = g_txa[u].t0;
+      for (j = 0; j < USB_TXAGG_SLOTS; j++)
+         if (g_txa[j].busy && g_txa[j].t0 != 0 && g_txa[j].ep == ep && (long)(g_txa[j].t0 - oldest) < 0L) {
+            oldest = g_txa[j].t0;
+            tg = g_txa[j].tgl0;
          }
-      for (j = 0; j < USB_TXSLOTS; j++)
-         if (g_txs[j].busy && g_tx_t0[j] != 0 && g_txs[j].ep == ep)
-            g_tx_t0[j] = now;
+      for (j = 0; j < USB_TXAGG_SLOTS; j++)
+         if (g_txa[j].busy && g_txa[j].t0 != 0 && g_txa[j].ep == ep)
+            g_txa[j].t0 = now;
       g_usb16->cancel_tx.controllerId  = g_usbdev.ctrlId;
       g_usb16->cancel_tx.deviceAddress = g_usbdev.devAddr;
       g_usb16->cancel_tx.endPointId    = ep;
@@ -1029,93 +1040,171 @@ USHORT usb_tx_alloc(void)
 {
    USHORT i;
 
-   for (i = 0; i < USB_TXSLOTS; i++)
-      if (!rt_tas(&g_txs[i].busy)) {
-         rt_atomic_inc(&g_tx_busy);
-         g_tx_t0[i] = 0;
+   if (!g_usb_txq_va)
+      return 0xFFFF;
+   for (i = 0; i < USB_TXQ_SLOTS; i++)
+      if (!rt_tas(&g_txq_busy[i]))
          return i;
-      }
    return 0xFFFF;
 }
 
 UCHAR *usb_tx_buf(USHORT slot)
 {
-   return dma_tx_va(slot);
+   return g_usb_txq_va + (ULONG)slot * USB_TXQ_STRIDE;
 }
 
 void usb_tx_release(USHORT slot)
 {
-   if (slot < USB_TXSLOTS && g_txs[slot].busy) {
-      g_txs[slot].busy = 0;
-      rt_atomic_dec(&g_tx_busy);
-   }
+   if (slot < USB_TXQ_SLOTS)
+      g_txq_busy[slot] = 0;
 }
 
 void usb_tx_reset(void)
 {
    USHORT i;
 
-   for (i = 0; i < USB_TXSLOTS; i++)
-      g_txs[i].busy = 0;
+   g_txf_head = 0;
+   g_txf_tail = 0;
+   g_tx_kick_pend = 0;
+   for (i = 0; i < USB_TXQ_SLOTS; i++)
+      g_txq_busy[i] = 0;
+   for (i = 0; i < USB_TXAGG_SLOTS; i++)
+      g_txa[i].busy = 0;
    g_tx_busy = 0;
 }
 
-int usb_tx_submit_locked(usb_dev_t *dev, UCHAR ep, USHORT slot, USHORT len)
+/* Pack queued TX frames (4-byte aligned, up to 16 KB) into idle Bulk-OUT agg URBs */
+static void usb_tx_kick_locked(usb_dev_t *dev)
 {
-   USHORT    st;
-   txslot_t *t = &g_txs[slot];
-   RT_USBRB *rb = &g_usb16->tx_rb[slot];
+   USHORT u, mps;
 
-   if (!g_usb16 || !dev->attached) {
-      usb_tx_release(slot);
-      return -1;
-   }
+   if (!g_usb16 || !g_usb_txa_va[0] || !dev || !dev->attached)
+      return;
+   mps = ep_mps(dev, g_txf_ep, 0);
 
-   rt_setmem(rb, 0, (USHORT)sizeof(*rb));
-   rb->controllerId  = dev->ctrlId;
-   rb->deviceAddress = dev->devAddr;
-   rb->endPointId    = ep;
-   rb->flags         = (USHORT)(USRB_FLAGS_DET_BULK | USRB_FLAGS_TTYPE_OUT);
-   if (g_tgl_out[ep & 0x0F])
-      rb->flags |= USRB_FLAGS_DET_DTGGLEON;
-   rb->buffer1       = dma_tx_fp16(slot);
-   rb->buffer1Length = len;
-   rb->serviceTime   = USB_DEFAULT_SRV_INTV;
-   rb->maxPacketSize = ep_mps(dev, ep, 0);
-   rb->maxErrorCount = USB_MAX_ERROR_COUNT;
-   rb->requestData1  = (ULONG)(TAG_TX0 + slot);
-   rb->usbIDC        = idc_addr();
-   rb->usbDS         = g_data16_sel;
-   rb->category      = USB_IDC_CATEGORY_CLIENT;
-   rb->altInterface  = dev->usbdAltIntf;
-   t->ep             = ep;
-   t->tgl0           = g_tgl_out[ep & 0x0F];
-   st = usbd_call(USB_IDC_FUNCTION_ACCIO, usb16_fp16(rb));
-   if (st & STERR) {
-      usb_tx_release(slot);
-      g_tx_err++;
-      g_tx_lastrc = st;
-      return -1;
+   while (g_txf_tail != g_txf_head) {
+      UCHAR    *dst;
+      RT_USBRB *rb;
+      USHORT    off = 0, pkts = 0, st;
+
+      for (u = 0; u < USB_TXAGG_SLOTS; u++)
+         if (!g_txa[u].busy)
+            break;
+      if (u == USB_TXAGG_SLOTS)
+         break;
+
+      dst = dma_txa_va(u);
+      while (g_txf_tail != g_txf_head) {
+         USHORT idx  = (USHORT)(g_txf_tail & (USB_TXQ_SLOTS - 1));
+         USHORT s    = g_txf_slot[idx];
+         USHORT need = g_txf_len[idx];
+         USHORT aoff = (USHORT)((off + 3U) & ~3U);
+
+         if ((ULONG)aoff + (ULONG)need > (ULONG)USB_TXAGG_SZ)
+            break;
+         /* Avoid ending a multi-frame aggregated URB on an exact USB MPS boundary */
+         if (pkts > 0 && mps > 0 && (((USHORT)(aoff + need)) % mps) == 0)
+            break;
+         if (aoff > off)
+            rt_setmem(dst + off, 0, (USHORT)(aoff - off));
+         rt_movmem(dst + aoff, usb_tx_buf(s), need);
+         off = (USHORT)(aoff + need);
+         g_txf_tail++;
+         usb_tx_release(s);
+         pkts++;
+      }
+      if (off == 0)
+         break;
+
+      rb = &g_usb16->tx_rb[u];
+      rt_setmem(rb, 0, (USHORT)sizeof(*rb));
+      rb->controllerId  = dev->ctrlId;
+      rb->deviceAddress = dev->devAddr;
+      rb->endPointId    = g_txf_ep;
+      rb->flags         = (USHORT)(USRB_FLAGS_DET_BULK | USRB_FLAGS_TTYPE_OUT);
+      if (g_tgl_out[g_txf_ep & 0x0F])
+         rb->flags |= USRB_FLAGS_DET_DTGGLEON;
+      rb->buffer1       = dma_txa_fp16(u);
+      rb->buffer1Length = off;
+      rb->serviceTime   = USB_DEFAULT_SRV_INTV;
+      rb->maxPacketSize = mps;
+      rb->maxErrorCount = USB_MAX_ERROR_COUNT;
+      rb->requestData1  = (ULONG)(TAG_TX0 + u);
+      rb->usbIDC        = idc_addr();
+      rb->usbDS         = g_data16_sel;
+      rb->category      = USB_IDC_CATEGORY_CLIENT;
+      rb->altInterface  = dev->usbdAltIntf;
+
+      g_txa[u].ep   = g_txf_ep;
+      g_txa[u].tgl0 = g_tgl_out[g_txf_ep & 0x0F];
+      g_txa[u].t0   = dd_ms();
+      g_txa[u].busy = 1;
+      rt_atomic_inc(&g_tx_busy);
+
+      st = usbd_call(USB_IDC_FUNCTION_ACCIO, usb16_fp16(rb));
+      if (st & STERR) {
+         if (g_txa[u].busy) {
+            g_txa[u].busy = 0;
+            rt_atomic_dec(&g_tx_busy);
+         }
+         g_tx_err++;
+         g_tx_lastrc = st;
+         break;
+      }
+      g_tgl_out[g_txf_ep & 0x0F] ^= (UCHAR)(tgl_packets(off, mps) & 1);
+      g_tx_sub_cnt++;
    }
-   g_tgl_out[ep & 0x0F] ^= (UCHAR)(tgl_packets(len, rb->maxPacketSize) & 1);
-   g_tx_t0[slot] = dd_ms();
-   g_tx_sub_cnt++;
-   return 0;
+}
+
+static void usb_tx_kick(usb_dev_t *dev)
+{
+   USHORT fl = usb_txq_lock();
+
+   if (fl == 0xFFFF) {
+      g_tx_kick_pend = 1;
+      return;
+   }
+   for (;;) {
+      g_tx_kick_pend = 0;
+      usb_tx_kick_locked(dev);
+      usb_txq_unlock(fl);
+      if (!g_tx_kick_pend)
+         break;
+      fl = usb_txq_lock();
+      if (fl == 0xFFFF)
+         break;
+   }
 }
 
 int usb_tx_submit(usb_dev_t *dev, UCHAR ep, USHORT slot, USHORT len)
 {
    USHORT fl;
-   int    rc;
 
+   if (!g_usb16 || !g_usb_txa_va[0] || !dev || !dev->attached) {
+      usb_tx_release(slot);
+      return -1;
+   }
    fl = usb_txq_lock();
    if (fl == 0xFFFF) {
       usb_tx_release(slot);
       return -2;
    }
-   rc = usb_tx_submit_locked(dev, ep, slot, len);
-   usb_txq_unlock(fl);
-   return rc;
+   g_txf_ep = ep;
+   g_txf_slot[g_txf_head & (USB_TXQ_SLOTS - 1)] = (UCHAR)slot;
+   g_txf_len[g_txf_head & (USB_TXQ_SLOTS - 1)]  = len;
+   g_txf_head++;
+
+   for (;;) {
+      g_tx_kick_pend = 0;
+      usb_tx_kick_locked(dev);
+      usb_txq_unlock(fl);
+      if (!g_tx_kick_pend)
+         break;
+      fl = usb_txq_lock();
+      if (fl == 0xFFFF)
+         break;
+   }
+   return 0;
 }
 
 static void async_complete(RT_USBRB *rb)
@@ -1151,12 +1240,17 @@ static void async_complete(RT_USBRB *rb)
          g_rx_run = 0;
          tcom('!'); tcom('R');
       }
-   } else if (tag >= TAG_TX0 && tag < (ULONG)(TAG_TX0 + USB_TXSLOTS)) {
-      USHORT slot = (USHORT)(tag - TAG_TX0);
+   } else if (tag >= TAG_TX0 && tag < (ULONG)(TAG_TX0 + USB_TXAGG_SLOTS)) {
+      USHORT u = (USHORT)(tag - TAG_TX0);
       g_tx_cmp_cnt++;
       g_tx_stat = (USHORT)rb->status;
       if (rb->status != 0)
          g_tx_err++;
-      usb_tx_release(slot);
+      if (g_txa[u].busy) {
+         g_txa[u].busy = 0;
+         rt_atomic_dec(&g_tx_busy);
+      }
+      if (g_txf_tail != g_txf_head && g_usbdev.attached)
+         usb_tx_kick(&g_usbdev);
    }
 }

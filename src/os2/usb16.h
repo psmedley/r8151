@@ -158,6 +158,10 @@ struct usb16_shared {
 /* Dedicated contiguous low-memory USB RX DMA block (mapped by g_usb_rx_sel, 16 KB = 4 pages) */
 #define USBDMA_RX_SIZE       16384UL    /* 0x4000 (4 contiguous 4 KB pages, 8-byte aligned) */
 
+/* Dedicated contiguous low-memory USB TX aggregation DMA blocks (2 x 16 KB) */
+#define USBDMA_TXAGG_SIZE    16384UL    /* 0x4000 (matches Linux r8152 agg_buf_sz = 16 KB)  */
+#define USBDMA_TXQ_SIZE      98304UL    /* 64 x 1536-byte fixed CPU TX staging ring (96 KB) */
+
 /* Setup called from rt_init32() before INIT COMPLETE */
 void usb_setup_16(USHORT data16_sel, USHORT off_usb16);
 

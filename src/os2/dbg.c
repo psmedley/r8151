@@ -144,8 +144,10 @@ USHORT r8152_dbg_read(ULONG phys, USHORT max_len)
    puts_out(" bytes="); putdec_out(tx_bytes);
    puts_out(" err="); putdec_out(tx_err);
    puts_out(" full="); putdec_out(ndis_stat(5));
-   puts_out(" busy="); putdec_out(g_tx_busy);
-   putc_out('/'); putdec_out(USB_TXSLOTS);
+   puts_out(" q="); putdec_out(usb_tx_qdepth());
+   putc_out('/'); putdec_out(USB_TXQ_SLOTS);
+   puts_out(" urb="); putdec_out(g_tx_busy);
+   putc_out('/'); putdec_out(USB_TXAGG_SLOTS);
    puts_out(" sub="); putdec_out(g_tx_sub_cnt);
    puts_out(" cmp="); putdec_out(g_tx_cmp_cnt);
    puts_out(" reclaim="); putdec_out(g_tx_reclaims);

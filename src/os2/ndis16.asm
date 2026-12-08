@@ -83,7 +83,7 @@ gSCT:
         dd MAX_LINK_SPEED               ; linkSpeed (updated on link-up)
         dd SCT_FLAGS                    ; flags
         dw MAX_FRAME_SIZE               ; maxFrameSz
-        dd 8 * 1600                     ; trBuffCap
+        dd 16 * 1600                    ; trBuffCap
         dw 1600                         ; trBlockSz
         dd 16 * 1600                    ; recBuffCap
         dw 1600                         ; recBlockSz
@@ -91,7 +91,7 @@ gSCT:
         db 0                            ; vendAdCode
         dw offset DATA16:gAdapterDescr, seg DATA16:gAdapterDescr
         dw 0                            ; irq (USB: none)
-        dw 8                            ; trQDepth
+        dw 16                           ; trQDepth
         dw MAX_DATA_BLOCKS              ; maxDataBlocks
 gSCT_end:
 

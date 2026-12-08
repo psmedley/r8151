@@ -63,9 +63,13 @@
 
 /* Async USB RX / TX data path sizing */
 #define USB_RXBUF                   16384U
-#define USB_TXSLOTS                 8
-#define USB_TXBUF                   1536U   /* 8-byte tx_desc + up to 1514-byte Ethernet frame */
-#define TX_ETH_OFF                  8       /* sizeof(r8152_tx_desc_t)                         */
+#define USB_TXAGG_SLOTS             2
+#define USB_TXAGG_SZ                16384U  /* 16 KB Bulk-OUT aggregation buffer (Linux default) */
+#define USB_TXQ_SLOTS               64      /* power-of-2 software TX ring (64 x 1536 = 96 KB)   */
+#define USB_TXQ_STRIDE              1536U   /* 8-byte tx_desc + up to 1514-byte Ethernet frame   */
+#define USB_TXSLOTS                 USB_TXQ_SLOTS
+#define USB_TXBUF                   1536U
+#define TX_ETH_OFF                  8       /* sizeof(r8152_tx_desc_t)                           */
 
 /* SMP transmit-stall mitigation */
 #define RT_TX_DROP_STUCK            1
@@ -146,7 +150,7 @@ UCHAR *usb_tx_buf(USHORT slot);
 void   usb_tx_release(USHORT slot);
 void   usb_tx_reset(void);
 int    usb_tx_submit(usb_dev_t *dev, UCHAR ep, USHORT slot, USHORT len);
-int    usb_tx_submit_locked(usb_dev_t *dev, UCHAR ep, USHORT slot, USHORT len);
+USHORT usb_tx_qdepth(void);
 int    usb_tx_stuck(void);
 void   usb_tx_reclaim(void);
 
