@@ -424,4 +424,5 @@ void r8152_rx_feed(const UCHAR *buf, USHORT len)
       /* Next aggregated RX descriptor is 8-byte aligned after current frame + FCS */
       offset = (offset + (ULONG)sizeof(r8152_rx_desc_t) + pkt_len + 7UL) & ~7UL;
    }
+   ndis_rx_flush();
 }

@@ -135,9 +135,9 @@ init16_gdt_sels dw 16 dup (0)           ; +36  (32) 16:16 scratch array for Allo
 init16_pbuf     db 256 dup (0)          ; +68  (256) PROTOCOL.INI read chunk
 init16_mbuf     db 1024 dup (0)         ; +324 (1024) /V boot banner output buffer
 
-; Shared 16-bit USB IDC structure pool (layout MUST match struct usb16_shared in usb16.h: 1417 bytes!)
+; Shared 16-bit USB IDC structure pool (layout MUST match struct usb16_shared in usb16.h: 812 bytes!)
         public usb16_base
-usb16_base      db 1417 dup (0)
+usb16_base      db 812 dup (0)
 
 szHelpName      db 'R815HLP$', 0
 szProtoIni      db '\IBMCOM\PROTOCOL.INI', 0

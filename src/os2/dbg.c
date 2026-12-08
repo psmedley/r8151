@@ -130,8 +130,6 @@ USHORT r8152_dbg_read(ULONG phys, USHORT max_len)
    }
    puts_out(" (phystat=0x"); puthex_out(g_r8152.last_phystatus, 4);
    puts_out(" rx_run="); putdec_out(g_rx_run);
-   puts_out(" rx_q="); putdec_out(usb_rx_inflight());
-   putc_out('/'); putdec_out(g_usb_rx_slots);
    puts_out(" filter=0x"); puthex_out(ndis_get_filter(), 4);
    puts_out(")\r\n");
 
@@ -147,7 +145,7 @@ USHORT r8152_dbg_read(ULONG phys, USHORT max_len)
    puts_out(" err="); putdec_out(tx_err);
    puts_out(" full="); putdec_out(ndis_stat(5));
    puts_out(" busy="); putdec_out(g_tx_busy);
-   putc_out('/'); putdec_out(g_usb_tx_slots);
+   putc_out('/'); putdec_out(USB_TXSLOTS);
    puts_out(" sub="); putdec_out(g_tx_sub_cnt);
    puts_out(" cmp="); putdec_out(g_tx_cmp_cnt);
    puts_out(" reclaim="); putdec_out(g_tx_reclaims);

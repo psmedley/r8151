@@ -63,8 +63,7 @@
 
 /* Async USB RX / TX data path sizing */
 #define USB_RXBUF                   16384U
-#define USB_RXSLOTS                 4
-#define USB_TXSLOTS                 16
+#define USB_TXSLOTS                 8
 #define USB_TXBUF                   1536U   /* 8-byte tx_desc + up to 1514-byte Ethernet frame */
 #define TX_ETH_OFF                  8       /* sizeof(r8152_tx_desc_t)                         */
 
@@ -152,9 +151,8 @@ int    usb_tx_stuck(void);
 void   usb_tx_reclaim(void);
 
 USHORT usb_ep_info(USHORT what);
-USHORT usb_rx_inflight(void);
 extern USHORT g_xfer_timeout_ms;
-extern USHORT g_rx_run, g_rx_err, g_rx_errtot, g_rx_active;
+extern USHORT g_rx_run, g_rx_err, g_rx_errtot;
 extern USHORT g_tx_busy, g_tx_err, g_tx_reclaims;
 extern ULONG  g_rx_done_cnt, g_tx_sub_cnt, g_tx_cmp_cnt;
 

@@ -243,6 +243,7 @@ USHORT ndis_get_mclist(UCHAR out[][6], USHORT max_cnt);
 USHORT ndis_rx_avail(void);
 UCHAR *ndis_rx_get(USHORT *handle);
 void   ndis_rx_put(USHORT handle, USHORT len);
+void   ndis_rx_flush(void);
 void   ndis_rx_free(USHORT handle);
 USHORT ndis_diag(USHORT i);
 USHORT ndis_stat(USHORT i);

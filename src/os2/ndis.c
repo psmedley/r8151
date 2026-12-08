@@ -317,7 +317,12 @@ void ndis_rx_put(USHORT h, USHORT len)
       if (q > g_hk_maxq)
          g_hk_maxq = q;
    }
-   arm_hook();
+}
+
+void ndis_rx_flush(void)
+{
+   if (g_hook_ok && g_q_tail != g_q_head)
+      arm_hook();
 }
 
 USHORT ndis_stat(USHORT i)
