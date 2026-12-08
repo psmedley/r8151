@@ -181,10 +181,14 @@ extern USHORT         g_usb_buf_sel;
 extern UCHAR         *g_usb_buf_va;
 extern ULONG          g_usb_buf_phys;
 extern ULONG          g_usb_buf_size;
-extern USHORT         g_usb_rx_sel;
-extern UCHAR         *g_usb_rx_va;
-extern ULONG          g_usb_rx_phys;
+extern USHORT         g_usb_tx2_sel;
+extern UCHAR         *g_usb_tx2_va;
+extern USHORT         g_usb_tx_slots;
+extern USHORT         g_usb_rx_sel[4];
+extern UCHAR         *g_usb_rx_va[4];
+extern ULONG          g_usb_rx_phys[4];
 extern ULONG          g_usb_rx_size;
+extern USHORT         g_usb_rx_slots;
 
 int    mem_init(void);
 void  *phys_ioremap(ULONG phys, ULONG size);

@@ -14,6 +14,7 @@ r8152_t g_r8152;
 UCHAR   g_mymac[6] = { 0x02, 0xE0, 0x4C, 0x81, 0x56, 0x01 };
 int     g_hw_ready;
 int     g_hw_failed;
+USHORT  g_bringup_step;
 
 /* Task-time hardware control mutex (protects multi-step chip init/filter/link changes) */
 #define EVT_CTRL_LOCK 0x52383105UL
@@ -91,12 +92,17 @@ static int bringup_locked(void)
    tp->ocp_base  = 0xFFFFU;
    tp->rx_buf_sz = USB_RXBUF;
 
+   g_bringup_step = 1;
+   usb_probe_vendor_config(&g_usbdev);
+
+   g_bringup_step = 2;
    if (usb_set_configuration(&g_usbdev, g_usbdev.configValue) != 0) {
       g_hw_failed = 1;
       return -1;
    }
    usb_mdelay(10);
 
+   g_bringup_step = 3;
    ver = r8152_detect_version(tp);
    if (ver == RTL_VER_UNKNOWN) {
       g_hw_failed = 1;
@@ -151,12 +157,14 @@ static int bringup_locked(void)
       tp->advertising &= ~RTL_ADVERTISED_2500_FULL;
 
    /* Run Linux probe init sequence: init -> hw_phy_cfg -> set_speed -> mac -> up */
+   g_bringup_step = 4;
    r8156_init(tp);
    if (tp->inaccessible) {
       g_hw_failed = 1;
       return -1;
    }
 
+   g_bringup_step = 5;
    if (ver >= RTL_VER_12)
       r8156b_hw_phy_cfg(tp);
    else
@@ -168,6 +176,7 @@ static int bringup_locked(void)
    r8152_hw_set_mac(tp, g_mymac);
    ndis_set_mac(g_mymac);
 
+   g_bringup_step = 6;
    rtl8156_up(tp);
    if (tp->inaccessible) {
       g_hw_failed = 1;
@@ -177,6 +186,7 @@ static int bringup_locked(void)
    tp->mac_up      = 1;
    tp->mac_enabled = 0;
    g_hw_ready      = 1;
+   g_bringup_step  = 7;
    return 0;
 }
 

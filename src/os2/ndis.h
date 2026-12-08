@@ -233,6 +233,8 @@ extern UCHAR  g_cfg_rxagg;          /* 1 = enable RX aggregation (default), 0 = 
 
 void   ndis_setup_16(USHORT data16_sel, USHORT off_ndis16);
 void   ndis_set_registered(USHORT ok);
+WORD   ndis_is_registered(void);
+DWORD  ndis_get_status(void);
 WORD   ndis_is_open(void);
 int    ndis_set_mac(const UCHAR *m);
 void   ndis_set_link_speed(ULONG bps);

@@ -24,6 +24,7 @@ INIT16_SHARED *g_init16;
 USHORT         g_data16_sel;
 ULONG          g_cs32_start, g_cs32_len;
 ULONG          g_ds32_start, g_ds32_len;
+USHORT         g_initcomplete_cnt;
 
 static USHORT    g_rd_pending;
 static USHORT    g_opt_v, g_opt_q, g_opt_w, g_opt_aa, g_opt_bad;
@@ -196,6 +197,7 @@ void __cdecl rt_init32_done(void)
 /* ---- INIT COMPLETE: runs after every driver's INIT; register as a USB client -------- */
 static void rt_initdone(RPH *rp)
 {
+   g_initcomplete_cnt++;
    if (g_opt_w && !g_opt_q)
       wait_pause();
    usb_register_client();

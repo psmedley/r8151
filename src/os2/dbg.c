@@ -11,7 +11,7 @@
 #include "ndis.h"
 #include "r8152.h"
 
-static char g_out[1024];
+static char g_out[2048];
 static USHORT g_out_len;
 static char g_cmd[72];
 
@@ -106,6 +106,8 @@ USHORT r8152_dbg_read(ULONG phys, USHORT max_len)
       puts_out(" "); puts_out(usb_speed_str(g_usbdev.usbSpeed));
       puts_out(" (in="); putdec_out(g_usbdev.epBulkIn); putc_out('/'); putdec_out(g_usbdev.epBulkInMps);
       puts_out(" out="); putdec_out(g_usbdev.epBulkOut); putc_out('/'); putdec_out(g_usbdev.epBulkOutMps);
+      puts_out(" cfg="); putdec_out(g_usbdev.configValue);
+      puts_out(" alt="); putdec_out(g_usbdev.usbdAltIntf);
       puts_out(")\r\n");
    }
 
@@ -128,24 +130,69 @@ USHORT r8152_dbg_read(ULONG phys, USHORT max_len)
    }
    puts_out(" (phystat=0x"); puthex_out(g_r8152.last_phystatus, 4);
    puts_out(" rx_run="); putdec_out(g_rx_run);
+   puts_out(" rx_q="); putdec_out(usb_rx_inflight());
+   putc_out('/'); putdec_out(g_usb_rx_slots);
    puts_out(" filter=0x"); puthex_out(ndis_get_filter(), 4);
    puts_out(")\r\n");
 
    puts_out("RX : pkts="); putdec_out(rx_pkt);
    puts_out(" bytes="); putdec_out(rx_bytes);
    puts_out(" nobuf="); putdec_out(rx_nobuf);
-   puts_out(" urb_done="); putdec_out(usb_ep_info(15));
+   puts_out(" urb_done="); putdec_out(g_rx_done_cnt);
    puts_out(" urb_err="); putdec_out(g_rx_errtot);
    puts_out("\r\n");
 
    puts_out("TX : pkts="); putdec_out(tx_pkt);
    puts_out(" bytes="); putdec_out(tx_bytes);
    puts_out(" err="); putdec_out(tx_err);
+   puts_out(" full="); putdec_out(ndis_stat(5));
    puts_out(" busy="); putdec_out(g_tx_busy);
-   puts_out(" sub="); putdec_out(usb_ep_info(66));
-   puts_out(" cmp="); putdec_out(usb_ep_info(67));
+   putc_out('/'); putdec_out(g_usb_tx_slots);
+   puts_out(" sub="); putdec_out(g_tx_sub_cnt);
+   puts_out(" cmp="); putdec_out(g_tx_cmp_cnt);
    puts_out(" reclaim="); putdec_out(g_tx_reclaims);
    puts_out("\r\n");
+
+   /* Show extended USB/CHKSERV diagnostics automatically if not attached or bringup failed */
+   if (!g_usbdev.attached || g_hw_failed || !g_rx_run) {
+      puts_out("DBG: ic="); putdec_out(g_initcomplete_cnt);
+      puts_out(" reg=0x"); puthex_out(g_usb_reg_rc, 4);
+      puts_out(" cb="); putdec_out(usb_ep_info(64));
+      puts_out(" chk="); putdec_out(g_usb_chk_cnt);
+      puts_out(" det="); putdec_out(g_usb_det_cnt);
+      puts_out(" ndis="); putdec_out(ndis_is_registered());
+      putc_out('/'); puthex_out(ndis_get_status(), 2);
+      puts_out("\r\n");
+
+      puts_out("CFG: val="); putdec_out(g_usbdev.configValue);
+      puts_out(" pcfg="); putdec_out(g_usb_probe_cfg);
+      puts_out(" sc1=0x"); puthex_out(g_usb_setconf_rc, 4);
+      puts_out(" sc3=0x"); puthex_out(g_usb_sc3_rc, 4);
+      puts_out(" cb=0x"); puthex_out(g_usb_sc_cb, 2);
+      puts_out(" ep0si=0x"); puthex_out(g_usb_ep0si_rc, 4);
+      puts_out(" ep0sc=0x"); puthex_out(g_usb_ep0sc_rc, 4);
+      puts_out(" step="); putdec_out(g_bringup_step);
+      puts_out(" rx_rc=0x"); puthex_out(usb_ep_info(12), 4);
+      puts_out(" tx_rc=0x"); puthex_out(g_tx_lastrc, 4);
+      puts_out("\r\n");
+
+      if (!g_usbdev.attached && g_usb_chk_logged > 0) {
+         USHORT i;
+         for (i = 0; i < g_usb_chk_logged && i < USB_CHK_LOG_MAX; i++) {
+            const usb_chk_entry_t *e = &g_usb_chk_log[i];
+            puts_out("CHK["); putdec_out(i); puts_out("]: ");
+            puthex_out(e->vid, 4); putc_out(':'); puthex_out(e->pid, 4);
+            puts_out(" bcd="); puthex_out(e->bcdUSB, 4);
+            puts_out(" ncfg="); putdec_out(e->bNumCfg);
+            puts_out(" di="); putdec_out(e->diCfg); putc_out('/'); putdec_out(e->diIf);
+            puts_out(" desc="); puthex_out(e->descType, 2); putc_out('/'); putdec_out(e->descCfg);
+            puts_out(" tot="); putdec_out(e->descTot);
+            puts_out(" cls=0x"); puthex_out(e->firstCls, 2);
+            puts_out(" fl="); puthex_out(e->flags, 2);
+            puts_out("\r\n");
+         }
+      }
+   }
 
    n = g_out_len;
    if (n > max_len)
@@ -216,6 +263,8 @@ void r8152_dbg_write(ULONG phys, USHORT n)
    while (*p == ' ') p++;
    if (p[0] == 'l' && p[1] == 'i' && p[2] == 'n' && p[3] == 'k') {
       r8152_poll_link();
+   } else if (p[0] == 'r' && p[1] == 'e' && p[2] == 'g') {
+      usb_register_client();
    } else if (p[0] == 'r' && p[1] == 'e' && p[2] == 'i' && p[3] == 'n') {
       r8152_reset_mac();
    } else if (p[0] == 'r' && (p[1] == 'p' || p[1] == 'u' || p[1] == 'o' || p[1] == 'm')) {

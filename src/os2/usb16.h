@@ -127,22 +127,23 @@ typedef struct {
    FARPTR16 pFilter;                /* unused                               */
 } RT_USBSERVE;
 
-/* Mirror of DATA16:usb16_base in os2/startup16.asm (MUST be 812 bytes!) */
+/* Mirror of DATA16:usb16_base in os2/startup16.asm (MUST be 1417 bytes!) */
 #define USB16_NRP          8
-#define USB16_MAX_TXSLOTS  8
-#define USB16_SHARED_SIZE  812
+#define USB16_MAX_RXSLOTS  4
+#define USB16_MAX_TXSLOTS  16
+#define USB16_SHARED_SIZE  1417
 
 struct usb16_shared {
-   RP_GENIOCTL  rp[USB16_NRP];          /* 8 * 29 = 232 */
-   RT_USBCLASS  reg_rd;                 /* 6            */
-   RT_USBSETCONF setconf;               /* 14           */
-   RT_USBCANCEL cancel_sync;            /* 3            */
-   RT_USBCANCEL cancel_tx;              /* 3            */
-   RT_USBCANCEL cancel_rx;              /* 3            */
-   UCHAR        pad1;                   /* 1            */
-   RT_USBRB     sync_rb;                /* 55           */
-   RT_USBRB     rx_rb;                  /* 55           */
-   RT_USBRB     tx_rb[USB16_MAX_TXSLOTS]; /* 8 * 55 = 440 */
+   RP_GENIOCTL   rp[USB16_NRP];            /* 8 * 29  = 232 */
+   RT_USBCLASS   reg_rd;                   /* 6             */
+   RT_USBSETCONF setconf;                  /* 14            */
+   RT_USBCANCEL  cancel_sync;              /* 3             */
+   RT_USBCANCEL  cancel_tx;                /* 3             */
+   RT_USBCANCEL  cancel_rx;                /* 3             */
+   UCHAR         pad1;                     /* 1             */
+   RT_USBRB      sync_rb;                  /* 55            */
+   RT_USBRB      rx_rb[USB16_MAX_RXSLOTS]; /* 4 * 55  = 220 */
+   RT_USBRB      tx_rb[USB16_MAX_TXSLOTS]; /* 16 * 55 = 880 */
 };
 
 #pragma pack(pop)
@@ -155,8 +156,9 @@ struct usb16_shared {
 #define USBDMA_TXSLOT_STRIDE 1600U      /* 8-byte tx_desc + 1514-byte frame + pad       */
 #define USBDMA_TOTAL_SIZE    16384UL    /* 0x4000 (4 contiguous 4 KB pages < 64 KB)     */
 
-/* Dedicated contiguous low-memory USB RX DMA block (mapped by g_usb_rx_sel, 16 KB = 4 pages) */
+/* Dedicated contiguous low-memory USB RX DMA blocks (up to 4 x 16 KB) & 2nd TX block (16 KB) */
 #define USBDMA_RX_SIZE       16384UL    /* 0x4000 (4 contiguous 4 KB pages, 8-byte aligned) */
+#define USBDMA_TX2_SIZE      16384UL    /* 0x4000 (TX slots 8..15: 8 x 1600 bytes)          */
 
 /* Setup called from rt_init32() before INIT COMPLETE */
 void usb_setup_16(USHORT data16_sel, USHORT off_usb16);

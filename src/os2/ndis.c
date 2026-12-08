@@ -80,6 +80,16 @@ void ndis_set_registered(USHORT ok)
    g_ndis_reg = ok ? 1 : 0;
 }
 
+WORD ndis_is_registered(void)
+{
+   return g_ndis_reg ? 1 : 0;
+}
+
+DWORD ndis_get_status(void)
+{
+   return g_ndis16 ? g_ndis16->sst.status : 0UL;
+}
+
 static void ndis_bufs(void)
 {
    USHORT b, j, idx;

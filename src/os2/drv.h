@@ -26,6 +26,7 @@
 #define USB_IDC_FUNCTION_CHKSERV    0x45
 #define USB_IDC_FUNCTION_DETDEV     0x46
 #define USB_IDC_FUNCTION_SETCONF    0x48
+#define USB_IDC_FUNCTION_SETINTF    0x49
 #define USB_IDC_FUNCTION_CLRSTALL   0x4A
 #define USB_IDC_FUNCTION_UNREGISTER 0x4F
 
@@ -62,7 +63,8 @@
 
 /* Async USB RX / TX data path sizing */
 #define USB_RXBUF                   16384U
-#define USB_TXSLOTS                 8
+#define USB_RXSLOTS                 4
+#define USB_TXSLOTS                 16
 #define USB_TXBUF                   1536U   /* 8-byte tx_desc + up to 1514-byte Ethernet frame */
 #define TX_ETH_OFF                  8       /* sizeof(r8152_tx_desc_t)                         */
 
@@ -104,6 +106,14 @@ typedef struct _usb_dev {
    USHORT        epBulkOutMps;
    USHORT        epIntrInMps;
    UCHAR         epIntrInterval;
+   UCHAR         bNumConfigs;
+   UCHAR         origConfigValue;
+   UCHAR         origBulkIf;
+   UCHAR         origBulkAlt;
+   UCHAR         origEpIn;
+   UCHAR         origEpOut;
+   UCHAR         usbdAltIntf;
+   UCHAR         needVendorCfgProbe;
    int           attached;
    USHORT        cfgDescLen;
    UCHAR         cfgDesc[512];
@@ -116,6 +126,7 @@ extern USHORT    gdsUSBDIDC;
 /* ---- os2/usb.c ---- */
 int    usb_register_client(void);
 void   usb_unregister_client(void);
+int    usb_probe_vendor_config(usb_dev_t *dev);
 int    usb_set_configuration(usb_dev_t *dev, UCHAR configValue);
 void   usb_mdelay(USHORT ms);
 void   usb_xfer_lock(void);
@@ -141,9 +152,44 @@ int    usb_tx_stuck(void);
 void   usb_tx_reclaim(void);
 
 USHORT usb_ep_info(USHORT what);
+USHORT usb_rx_inflight(void);
 extern USHORT g_xfer_timeout_ms;
-extern USHORT g_rx_run, g_rx_err, g_rx_errtot;
+extern USHORT g_rx_run, g_rx_err, g_rx_errtot, g_rx_active;
 extern USHORT g_tx_busy, g_tx_err, g_tx_reclaims;
+extern ULONG  g_rx_done_cnt, g_tx_sub_cnt, g_tx_cmp_cnt;
+
+/* USB registration / CHKSERV diagnostics (exposed via \DEV\R8152$) */
+#define USB_CHK_LOG_MAX 12
+typedef struct _usb_chk_entry {
+   USHORT vid;
+   USHORT pid;
+   USHORT bcdUSB;
+   UCHAR  bNumCfg;
+   UCHAR  diCfg;
+   UCHAR  diIf;
+   UCHAR  descType;
+   UCHAR  descCfg;
+   UCHAR  firstCls;
+   UCHAR  flags;       /* bit0=has_vendor, bit1=matched_id, bit2=accepted */
+   USHORT descTot;
+} usb_chk_entry_t;
+
+extern USHORT          g_initcomplete_cnt;
+extern USHORT          g_usb_reg_rc;
+extern USHORT          g_usb_setconf_rc;
+extern USHORT          g_usb_sc3_rc;
+extern USHORT          g_usb_ep0si_rc;
+extern UCHAR           g_usb_sc_cb;
+extern USHORT          g_usb_ep0sc_rc;
+extern UCHAR           g_usb_probe_cfg;
+extern USHORT          g_bringup_step;
+extern USHORT          g_rx_lastrc2;
+extern USHORT          g_tx_lastrc;
+extern USHORT          g_usb_chk_cnt;
+extern USHORT          g_usb_det_cnt;
+extern UCHAR           g_usb_last_fn;
+extern USHORT          g_usb_chk_logged;
+extern usb_chk_entry_t g_usb_chk_log[USB_CHK_LOG_MAX];
 
 /* ---- rtl/r8152_data.c / rtl/r8152_hw.c ---- */
 extern UCHAR g_mymac[6];
